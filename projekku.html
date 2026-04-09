@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Sidoarjo Smart Map</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        font-family: "Poppins", sans-serif;
+      }
+
+      body {
+        background: #eaf5ee;
+      }
+
+      #map {
+        height: 100vh;
+      }
+
+      .header {
+        position: absolute;
+        top: 0;
+        width: 100%;
+        padding: 14px;
+        text-align: center;
+        background: linear-gradient(90deg, #1b5e20, #66bb6a);
+        color: white;
+        font-size: 20px;
+        font-weight: bold;
+        z-index: 1000;
+      }
+
+      .control-panel {
+        position: absolute;
+        top: 80px;
+        left: 15px;
+        z-index: 1000;
+        background: white;
+        padding: 15px;
+        border-radius: 15px;
+        width: 240px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      }
+
+      select,
+      button {
+        width: 100%;
+        margin-top: 8px;
+        padding: 9px;
+        border-radius: 10px;
+        border: none;
+        cursor: pointer;
+      }
+
+      button {
+        background: #43a047;
+        color: white;
+        font-weight: bold;
+      }
+      button:hover {
+        background: #2e7d32;
+      }
+
+      .btn-clear {
+        background: #d32f2f;
+      }
+
+      /* POPUP */
+      .popup {
+        position: fixed;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2000;
+      }
+
+      .popup-content {
+        background: white;
+        padding: 30px;
+        border-radius: 20px;
+        text-align: center;
+        width: 330px;
+        animation: fadeIn 0.4s ease;
+      }
+
+      .popup-content h2 {
+        color: #2e7d32;
+        margin-bottom: 10px;
+      }
+
+      .popup-content p {
+        font-size: 14px;
+        margin-bottom: 20px;
+        line-height: 1.5;
+      }
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="header">🌿 Sidoarjo Smart Interactive Map</div>
+
+    <!-- POPUP -->
+    <div class="popup" id="welcomePopup">
+      <div class="popup-content">
+        <h2>Selamat Datang di Sidoarjo 🌿</h2>
+        <p>
+          Peta interaktif ini menampilkan wilayah Kabupaten Sidoarjo, Jawa Timur.<br /><br />
+          Kamu dapat menambahkan marker untuk menandai lokasi penting seperti titik survei, fasilitas umum, atau objek lainnya dengan warna berbeda untuk mempermudah analisis.<br /><br />
+          Gunakan peta ini sebagai media eksplorasi dan visualisasi data spasial secara sederhana.
+        </p>
+        <button id="enterBtn">Mulai Eksplorasi</button>
+      </div>
+    </div>
+
+    <div class="control-panel">
+      <h3>🎯 Marker Control</h3>
+
+      <select id="markerType">
+        <option value="purple">Ungu</option>
+        <option value="orange">Orange</option>
+        <option value="teal">Teal</option>
+      </select>
+
+      <button onclick="clearMarkers()" class="btn-clear">Clear All Markers</button>
+
+      <h3>Layer</h3>
+      <label><input type="checkbox" checked onchange="toggleLayer('purple', this.checked)" /> Ungu</label>
+      <label><input type="checkbox" checked onchange="toggleLayer('orange', this.checked)" /> Orange</label>
+      <label><input type="checkbox" checked onchange="toggleLayer('teal', this.checked)" /> Teal</label>
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <script>
+      class MarkerManager {
+        constructor(map) {
+          this.map = map;
+          this.layers = {
+            purple: L.layerGroup().addTo(map),
+            orange: L.layerGroup().addTo(map),
+            teal: L.layerGroup().addTo(map),
+          };
+          this.markersData = [];
+          this.loadFromStorage();
+        }
+
+        getIcon(color) {
+          const icons = {
+            purple: "violet",
+            orange: "orange",
+            teal: "green",
+          };
+
+          return new L.Icon({
+            iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-${icons[color]}.png`,
+            shadowUrl: "https://unpkg.com/leaflet/dist/images/marker-shadow.png",
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+          });
+        }
+
+        addMarker(lat, lng, type) {
+          const marker = L.marker([lat, lng], { icon: this.getIcon(type) });
+
+          marker.bindPopup(`
+      <b>${type.toUpperCase()} Marker</b><br>
+      ${lat.toFixed(5)}, ${lng.toFixed(5)}
+    `);
+
+          marker.addTo(this.layers[type]);
+
+          this.markersData.push({ lat, lng, type });
+          this.saveToStorage();
+        }
+
+        removeAllMarkers() {
+          Object.values(this.layers).forEach((layer) => layer.clearLayers());
+          this.markersData = [];
+          localStorage.removeItem("markers");
+        }
+
+        toggleLayer(type, visible) {
+          visible ? this.map.addLayer(this.layers[type]) : this.map.removeLayer(this.layers[type]);
+        }
+
+        saveToStorage() {
+          localStorage.setItem("markers", JSON.stringify(this.markersData));
+        }
+
+        loadFromStorage() {
+          const data = JSON.parse(localStorage.getItem("markers")) || [];
+          data.forEach((m) => this.addMarker(m.lat, m.lng, m.type));
+        }
+      }
+
+      // INIT MAP (Sidoarjo)
+      const map = L.map("map").setView([-7.446, 112.718], 12);
+
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
+
+      const manager = new MarkerManager(map);
+
+      map.on("click", function (e) {
+        const type = document.getElementById("markerType").value;
+        manager.addMarker(e.latlng.lat, e.latlng.lng, type);
+      });
+
+      function clearMarkers() {
+        manager.removeAllMarkers();
+      }
+
+      function toggleLayer(type, visible) {
+        manager.toggleLayer(type, visible);
+      }
+
+      document.getElementById("enterBtn").onclick = () => {
+        document.getElementById("welcomePopup").style.display = "none";
+      };
+    </script>
+  </body>
+</html>
